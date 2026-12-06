@@ -39,7 +39,7 @@ class _PasswordStrengthMeter extends StatelessWidget {
     final color = _passwordStrengthColor(theme, score);
     final guidance = VaultValidators.isStrongEnoughMasterPassword(password)
         ? 'Meets recommended minimum'
-        : 'Use 10+ characters with letters and numbers';
+        : 'Use 6+ characters with letters and numbers';
 
     return Semantics(
       label: 'Password strength $label',
@@ -273,7 +273,7 @@ class _RotateRecoveryPhraseDialogState
 int _passwordStrengthScore(String password) {
   if (password.isEmpty) return 0;
   var score = 0;
-  if (password.length >= 10) score++;
+  if (password.length >= 6) score++;
   if (password.contains(RegExp(r'[A-Za-z]'))) score++;
   if (password.contains(RegExp(r'\d'))) score++;
   if (password.contains(RegExp(r'[^A-Za-z0-9]')) || password.length >= 16) {

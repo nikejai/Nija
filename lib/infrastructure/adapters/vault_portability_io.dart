@@ -169,6 +169,7 @@ class VaultPortabilityAdapterImpl implements VaultPortabilityAdapter {
     String mimeType = 'application/octet-stream',
     Map<String, String>? extraProperties,
     bool forceAccountChooser = false,
+    bool allowInteractive = true,
     void Function(int bytesSent, int totalBytes)? onProgress,
   }) {
     if (Platform.isAndroid || Platform.isIOS) {
@@ -180,6 +181,7 @@ class VaultPortabilityAdapterImpl implements VaultPortabilityAdapter {
         mimeType: mimeType,
         extraProperties: extraProperties,
         forceAccountChooser: forceAccountChooser,
+        allowInteractive: allowInteractive,
         onProgress: onProgress,
       );
     }

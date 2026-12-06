@@ -98,9 +98,11 @@ class VaultPortabilityAdapterImpl implements VaultPortabilityAdapter {
     String mimeType = 'application/octet-stream',
     Map<String, String>? extraProperties,
     bool forceAccountChooser = false,
+    bool allowInteractive = true,
     void Function(int bytesSent, int totalBytes)? onProgress,
   }) {
     return _googleDrive.backupVaultStreamToCloud(
+      allowInteractive: allowInteractive,
       vaultId: vaultId,
       suggestedName: suggestedName,
       stream: stream,

@@ -24,6 +24,7 @@ abstract class VaultPortabilityAdapter {
     String mimeType = 'application/octet-stream',
     Map<String, String>? extraProperties,
     bool forceAccountChooser = false,
+    bool allowInteractive = true,
     void Function(int bytesSent, int totalBytes)? onProgress,
   });
   Future<List<CloudVaultBackupFile>> listCloudBackups({

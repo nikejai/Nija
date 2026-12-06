@@ -8,7 +8,7 @@ import '../../../core/config/vault_limits.dart';
 import '../../../core/localization/app_strings.dart';
 import '../../../domain/models/vault_folder.dart';
 import 'widgets/password_generator_sheet.dart';
-import 'widgets/vault_create_folder_dialog.dart';
+import 'widgets/vault_folder_hierarchy_sheet.dart';
 import 'widgets/vault_page_heading.dart';
 
 class VaultFieldTemplate {
@@ -254,67 +254,33 @@ class _AddVaultItemScreenState extends State<AddVaultItemScreen> {
     ];
   }
 
-  List<DropdownMenuItem<String>> get _folderDropdownItems {
-    final items = _effectiveFolders.map((folder) {
-      return DropdownMenuItem<String>(
-        value: folder.id,
-        child: Text(
-          folder.name,
-          overflow: TextOverflow.ellipsis,
-        ),
-      );
-    }).toList();
-
-    if (!_effectiveFolders.any((f) => f.id == _selectedFolderId)) {
-      items.add(
-        DropdownMenuItem<String>(
-          value: _selectedFolderId,
-          child: Text(
-            _selectedFolderId,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      );
+  VaultFolder _resolveFolder(String folderId) {
+    for (final folder in _effectiveFolders) {
+      if (folder.id == folderId) return folder;
     }
-
-    items.add(
-      DropdownMenuItem<String>(
-        value: '__create_new_folder__',
-        child: Row(
-          children: [
-            Icon(
-              Icons.create_new_folder_outlined,
-              size: 16,
-              color: Theme.of(context).colorScheme.primary,
-            ),
-            const SizedBox(width: 8),
-            Text(
-              'Create new folder...',
-              style: TextStyle(
-                color: Theme.of(context).colorScheme.primary,
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
-              ),
-            ),
-          ],
-        ),
-      ),
+    return VaultFolder(
+      id: folderId,
+      name: folderId.isEmpty || folderId == 'default' ? 'Default' : folderId,
+      icon: folderId == 'default' ? 'folder_special' : null,
+      createdAt: '',
+      updatedAt: '',
     );
-
-    return items;
   }
 
-  Future<void> _promptCreateFolder() async {
-    final newFolder = await showCreateVaultFolderDialog(
+  Future<void> _openFolderPicker() async {
+    final picked = await showVaultFolderHierarchySheet(
       context,
+      folders: _effectiveFolders,
+      selectedFolderId: _selectedFolderId,
       onCreateFolder: widget.onCreateFolder,
     );
-    if (newFolder != null && mounted) {
+    if (picked != null && mounted) {
       setState(() {
-        if (!_customFolders.any((f) => f.id == newFolder.id)) {
-          _customFolders.add(newFolder);
+        _selectedFolderId = picked.id;
+        if (!_customFolders.any((f) => f.id == picked.id) &&
+            picked.id != 'default') {
+          _customFolders.add(picked);
         }
-        _selectedFolderId = newFolder.id;
       });
     }
   }
@@ -512,6 +478,8 @@ class _AddVaultItemScreenState extends State<AddVaultItemScreen> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final selectedFolder = _resolveFolder(_selectedFolderId);
+    final folderColor = resolveFolderColor(selectedFolder);
     final showTypeSelector =
         widget.fixedType == null && widget.initialItem == null;
     final categoryColor = _colorForItemType(
@@ -621,58 +589,40 @@ class _AddVaultItemScreenState extends State<AddVaultItemScreen> {
                               ),
                               const SizedBox(height: 10),
                             ],
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: KeyedSubtree(
-                                    key: const ValueKey('item-folder-selector'),
-                                    child: DropdownButtonFormField<String>(
-                                      key: ValueKey('item-folder-dropdown-$_selectedFolderId'),
-                                      isExpanded: true,
-                                      initialValue: _selectedFolderId,
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodyMedium
-                                          ?.copyWith(
-                                            fontSize: 14,
-                                            fontWeight: FontWeight.normal,
-                                            color: colorScheme.onSurface,
-                                          ),
-                                      items: _folderDropdownItems,
-                                      onChanged: (value) async {
-                                        if (value == null) return;
-                                        if (value == '__create_new_folder__') {
-                                          await _promptCreateFolder();
-                                          return;
-                                        }
-                                        if (value == _selectedFolderId) return;
-                                        setState(() {
-                                          _selectedFolderId = value;
-                                        });
-                                      },
-                                      decoration: InputDecoration(
-                                        labelText: AppStrings.folderLabel,
-                                        prefixIcon: Icon(
-                                          _selectedFolderId == 'default'
-                                              ? Icons.folder_special
-                                              : Icons.folder,
-                                          size: 20,
-                                          color: _selectedFolderId == 'default'
-                                              ? const Color(0xFFF59E0B)
-                                              : const Color(0xFFEAB308),
-                                        ),
-                                      ),
+                            KeyedSubtree(
+                              key: const ValueKey('item-folder-selector'),
+                              child: InkWell(
+                                onTap: _openFolderPicker,
+                                borderRadius: BorderRadius.circular(12),
+                                child: InputDecorator(
+                                  decoration: InputDecoration(
+                                    labelText: AppStrings.folderLabel,
+                                    prefixIcon: Icon(
+                                      selectedFolder.id == 'default'
+                                          ? Icons.folder_special
+                                          : Icons.folder,
+                                      size: 20,
+                                      color: folderColor,
+                                    ),
+                                    suffixIcon: Icon(
+                                      Icons.keyboard_arrow_down,
+                                      color: colorScheme.onSurfaceVariant,
                                     ),
                                   ),
+                                  child: Text(
+                                    selectedFolder.name,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium
+                                        ?.copyWith(
+                                          fontSize: 14,
+                                          fontWeight: FontWeight.normal,
+                                          color: colorScheme.onSurface,
+                                        ),
+                                  ),
                                 ),
-                                const SizedBox(width: 8),
-                                IconButton.outlined(
-                                  key: const ValueKey('item-create-folder-button'),
-                                  tooltip: AppStrings.createNewFolder,
-                                  icon: const Icon(Icons.create_new_folder_outlined, size: 20),
-                                  onPressed: _promptCreateFolder,
-                                ),
-                              ],
+                              ),
                             ),
                             const SizedBox(height: 10),
                             ..._template.fields.map((field) {

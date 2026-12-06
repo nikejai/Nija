@@ -44,8 +44,11 @@ class GoogleDriveVaultPortability {
     return account != null;
   }
 
+  /// When [allowInteractive] is false (background jobs), this never opens a
+  /// sign-in UI. It returns null if no account can be restored silently.
   Future<GoogleSignInAccount?> requireInteractiveSignIn({
     bool forceAccountChooser = false,
+    bool allowInteractive = true,
   }) async {
     final googleSignIn = _googleSignInClient();
     if (kIsWeb) {
@@ -72,6 +75,7 @@ class GoogleDriveVaultPortability {
         }
       } catch (_) {}
     }
+    if (!allowInteractive) return null;
     return googleSignIn.signIn();
   }
 
@@ -122,10 +126,12 @@ class GoogleDriveVaultPortability {
     String mimeType = 'application/octet-stream',
     Map<String, String>? extraProperties,
     bool forceAccountChooser = false,
+    bool allowInteractive = true,
     void Function(int bytesSent, int totalBytes)? onProgress,
   }) async {
     final session = await _openDriveSession(
       forceAccountChooser: forceAccountChooser,
+      allowInteractive: allowInteractive,
     );
     if (session == null) return false;
 
@@ -350,11 +356,13 @@ class GoogleDriveVaultPortability {
 
   Future<_DriveSession?> _openDriveSession({
     required bool forceAccountChooser,
+    bool allowInteractive = true,
   }) async {
     if (kIsWeb && forceAccountChooser) return null;
 
     final account = await requireInteractiveSignIn(
       forceAccountChooser: forceAccountChooser,
+      allowInteractive: allowInteractive,
     );
     if (account == null) return null;
 

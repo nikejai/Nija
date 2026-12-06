@@ -37,6 +37,7 @@ import 'widgets/vault_page_heading.dart';
 import 'widgets/vault_surface_menu.dart';
 import 'widgets/vault_folders_view.dart';
 import '../../../application/services/automated_backup_service.dart';
+import '../../../infrastructure/services/background_backup.dart';
 import '../../../domain/models/local_vault_snapshot.dart';
 import '../../../infrastructure/services/network_connectivity_service.dart';
 
@@ -117,6 +118,7 @@ typedef ReadVaultDocument =
 typedef LifecycleLockSuppressed = void Function(bool suppressed);
 typedef VaultFileAction = Future<void> Function();
 typedef CloudBackupAction = Future<void> Function();
+typedef SilentCloudBackupAction = Future<bool> Function();
 typedef CloudBackupAccountRead = Future<String?> Function();
 typedef CloudBackupAccountChange = Future<bool> Function();
 typedef CloudBackupSummaryRead = Future<CloudVaultBackupFile?> Function();
@@ -124,6 +126,10 @@ typedef RenameVault = Future<void> Function(String name);
 typedef ReadVaultInternals = Future<Map<String, dynamic>> Function();
 
 class VaultAppShell extends StatefulWidget {
+  /// Widget tests skip scheduled backups. Set this to exercise the catch-up path.
+  @visibleForTesting
+  static bool debugRunAutomatedBackupInTests = false;
+
   const VaultAppShell({
     super.key,
     this.activeVaultName = 'vault.nija',
@@ -236,7 +242,7 @@ class VaultAppShell extends StatefulWidget {
   final Future<void> Function(
     void Function(String message, double progress) onProgress,
   )? onBackupToCloudWithProgress;
-  final CloudBackupAction? onSilentBackupToCloud;
+  final SilentCloudBackupAction? onSilentBackupToCloud;
   final CloudBackupAction onRestoreFromCloud;
   final CloudBackupAccountRead onReadCloudBackupAccount;
   final CloudBackupAccountChange onChangeCloudBackupAccount;
@@ -274,7 +280,8 @@ class VaultAppShell extends StatefulWidget {
   State<VaultAppShell> createState() => _VaultAppShellState();
 }
 
-class _VaultAppShellState extends State<VaultAppShell> {
+class _VaultAppShellState extends State<VaultAppShell>
+    with WidgetsBindingObserver {
   late GuardianProfile _activeGuardianProfile =
       widget.guardianProfile ?? GuardianProfiles.owl;
   static const MethodChannel _documentOpenChannel = MethodChannel(
@@ -330,6 +337,10 @@ class _VaultAppShellState extends State<VaultAppShell> {
   final NetworkConnectivityService _connectivityService =
       NetworkConnectivityService();
   Timer? _midnightBackupTimer;
+  Future<void>? _cloudBackupSummaryRefresh;
+  Future<void>? _dueAutomatedBackupRun;
+  bool _automatedBackupRunActive = false;
+  bool _cloudBackupWifiSkipNotified = false;
   bool _cloudBackupEnabled = AppFeatures.isPaidBuild;
   bool _importingEncryptedSecret = false;
   String _importBusyMessage = 'Importing data...';
@@ -386,6 +397,7 @@ class _VaultAppShellState extends State<VaultAppShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _secretSharePortability =
         widget.secretSharePortability ?? SecretSharePortabilityAdapterImpl();
     _activeVaultName = widget.activeVaultName;
@@ -559,6 +571,7 @@ class _VaultAppShellState extends State<VaultAppShell> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (_persistDebounceTimer?.isActive == true) {
       _persistDebounceTimer?.cancel();
       _persistDebounceTimer = null;
@@ -3242,7 +3255,8 @@ class _VaultAppShellState extends State<VaultAppShell> {
         unawaited(_refreshCloudBackupSummary());
       }
       unawaited(_refreshLocalSnapshots());
-      if (_automatedBackupFeatureAvailable && _automatedBackupEnabled) {
+      _syncBackgroundCloudBackup();
+      if (_scheduleLocalAutomatedBackup || _scheduleCloudAutomatedBackup) {
         _startDailyBackupSchedule();
         unawaited(_checkAndRunDueAutomatedBackup());
       }
@@ -3251,8 +3265,22 @@ class _VaultAppShellState extends State<VaultAppShell> {
     }
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_checkAndRunDueAutomatedBackup());
+    }
+  }
+
   bool get _isTestEnvironment =>
+      !VaultAppShell.debugRunAutomatedBackupInTests &&
       WidgetsBinding.instance.runtimeType.toString().contains('Test');
+
+  bool get _scheduleLocalAutomatedBackup =>
+      _automatedBackupFeatureAvailable && _automatedBackupEnabled;
+
+  bool get _scheduleCloudAutomatedBackup =>
+      _cloudBackupFeatureAvailable && _cloudBackupEnabled;
 
   void _startDailyBackupSchedule() {
     _midnightBackupTimer?.cancel();
@@ -3268,26 +3296,80 @@ class _VaultAppShellState extends State<VaultAppShell> {
     );
   }
 
-  Future<void> _checkAndRunDueAutomatedBackup() async {
-    if (_isTestEnvironment) {
-      return;
+  Future<void> _checkAndRunDueAutomatedBackup() {
+    if (_isTestEnvironment) return Future<void>.value();
+    final inFlight = _dueAutomatedBackupRun;
+    if (inFlight != null) return inFlight;
+    final run = _checkAndRunDueAutomatedBackupImpl();
+    _dueAutomatedBackupRun = run;
+    return run.whenComplete(() {
+      if (identical(_dueAutomatedBackupRun, run)) {
+        _dueAutomatedBackupRun = null;
+      }
+    });
+  }
+
+  /// Background jobs write backup times to preferences while the app is closed,
+  /// so re-read them before deciding whether anything is still due.
+  Future<void> _reloadBackupTimestampsFromPrefs() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      final localAt = prefs.getInt(_prefsKeyLocalBackupLastAt) ?? 0;
+      final cloudAt = prefs.getInt(_prefsKeyCloudBackupLastAt) ?? 0;
+      final revision = prefs.getInt(_prefsKeyCloudBackupRevision) ?? 0;
+      final versionId = prefs.getString(_prefsKeyCloudBackupVersionId) ?? '';
+      final updatedAt = prefs.getString(_prefsKeyCloudBackupUpdatedAt) ?? '';
+      if (!mounted) return;
+      setState(() {
+        if (localAt > _localBackupLastAtEpochMs) {
+          _localBackupLastAtEpochMs = localAt;
+        }
+        if (cloudAt > _cloudBackupLastAtEpochMs) {
+          _cloudBackupLastAtEpochMs = cloudAt;
+          _cloudBackupRevision = revision;
+          _cloudBackupVersionId = versionId;
+          _cloudBackupUpdatedAt = updatedAt;
+        }
+      });
+      await _refreshLocalSnapshots();
+    } catch (_) {}
+  }
+
+  Future<void> _checkAndRunDueAutomatedBackupImpl() async {
+    unawaited(_showCloudBackupSignInNoticeIfNeeded());
+    await _reloadBackupTimestampsFromPrefs();
+    if (!mounted) return;
+    if (_scheduleCloudAutomatedBackup) {
+      await _refreshCloudBackupSummary();
     }
-    if (!_automatedBackupEnabled) return;
-    if (_localBackupLastAtEpochMs <= 0) {
-      // No snapshot taken yet; create initial baseline local snapshot only (skip cloud).
-      await _runAutomatedBackup(force: true, skipCloud: true);
-      return;
-    }
-    final lastBackup =
-        DateTime.fromMillisecondsSinceEpoch(_localBackupLastAtEpochMs);
-    if (AutomatedBackupService.isBackupDueAtTime(
-      lastBackup,
-      _automatedBackupHour,
-      _automatedBackupMinute,
-    )) {
-      // Only catch up local snapshots on app open; never auto-start Google backup on launch.
-      await _runAutomatedBackup(skipCloud: true);
-    }
+    if (!mounted) return;
+
+    final localDue =
+        _scheduleLocalAutomatedBackup &&
+        !kIsWeb &&
+        (_localBackupLastAtEpochMs <= 0 ||
+            AutomatedBackupService.isBackupDueAtTime(
+              DateTime.fromMillisecondsSinceEpoch(_localBackupLastAtEpochMs),
+              _automatedBackupHour,
+              _automatedBackupMinute,
+            ));
+    final lastCloudBackup = _cloudBackupLastAtEpochMs <= 0
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(_cloudBackupLastAtEpochMs);
+    final cloudDue =
+        _scheduleCloudAutomatedBackup &&
+        AutomatedBackupService.isBackupDueAtTime(
+          lastCloudBackup,
+          _automatedBackupHour,
+          _automatedBackupMinute,
+        );
+    if (!localDue && !cloudDue) return;
+    await _runAutomatedBackup(
+      force: localDue,
+      skipLocal: !localDue,
+      skipCloud: !cloudDue,
+    );
   }
 
   String get _snapshotVaultId {
@@ -3321,13 +3403,7 @@ class _VaultAppShellState extends State<VaultAppShell> {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_prefsKeyAutomatedBackupEnabled, enabled);
     } catch (_) {}
-    if (enabled) {
-      _startDailyBackupSchedule();
-      unawaited(_checkAndRunDueAutomatedBackup());
-    } else {
-      _midnightBackupTimer?.cancel();
-      _midnightBackupTimer = null;
-    }
+    _syncAutomatedBackupSchedule();
   }
 
   Future<void> _setAutomatedBackupTime(int hour, int minute) async {
@@ -3340,9 +3416,53 @@ class _VaultAppShellState extends State<VaultAppShell> {
       await prefs.setInt(_prefsKeyAutomatedBackupHour, hour);
       await prefs.setInt(_prefsKeyAutomatedBackupMinute, minute);
     } catch (_) {}
-    if (_automatedBackupEnabled) {
+    _syncBackgroundCloudBackup();
+    if (_scheduleLocalAutomatedBackup || _scheduleCloudAutomatedBackup) {
       _startDailyBackupSchedule();
     }
+  }
+
+  /// Keeps the OS-level daily job in step with the Settings toggles.
+  void _syncBackgroundCloudBackup() {
+    unawaited(
+      BackgroundBackupScheduler.sync(
+        cloudEnabled: _scheduleCloudAutomatedBackup,
+        localEnabled: _scheduleLocalAutomatedBackup,
+        hour: _automatedBackupHour,
+        minute: _automatedBackupMinute,
+        wifiOnly: _cloudBackupWifiOnly,
+      ),
+    );
+  }
+
+  Future<void> _showCloudBackupSignInNoticeIfNeeded() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final needsSignIn =
+          prefs.getBool(BackgroundBackupKeys.cloudNeedsSignIn) ?? false;
+      if (!needsSignIn) return;
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Automatic cloud backup is paused. Sign in to Google Drive in Settings to resume.',
+        ),
+      ),
+    );
+  }
+
+  void _syncAutomatedBackupSchedule() {
+    _syncBackgroundCloudBackup();
+    if (_scheduleLocalAutomatedBackup || _scheduleCloudAutomatedBackup) {
+      _startDailyBackupSchedule();
+      unawaited(_checkAndRunDueAutomatedBackup());
+      return;
+    }
+    _midnightBackupTimer?.cancel();
+    _midnightBackupTimer = null;
   }
 
   Future<void> _setCloudBackupWifiOnly(bool wifiOnly) async {
@@ -3351,6 +3471,11 @@ class _VaultAppShellState extends State<VaultAppShell> {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool(_prefsKeyCloudBackupWifiOnly, wifiOnly);
     } catch (_) {}
+    _syncBackgroundCloudBackup();
+    if (!wifiOnly) {
+      _cloudBackupWifiSkipNotified = false;
+      unawaited(_checkAndRunDueAutomatedBackup());
+    }
   }
 
   Future<void> _handleLocalBackupNow() async {
@@ -3420,14 +3545,34 @@ class _VaultAppShellState extends State<VaultAppShell> {
 
   Future<void> _runAutomatedBackup({
     bool force = false,
+    bool skipLocal = false,
     bool skipCloud = false,
   }) async {
-    if (!_automatedBackupFeatureAvailable) return;
-    if (!force && !_automatedBackupEnabled) return;
+    final runLocal =
+        !skipLocal &&
+        !kIsWeb &&
+        _automatedBackupFeatureAvailable &&
+        (force || _automatedBackupEnabled);
+    final runCloud =
+        !skipCloud && _cloudBackupFeatureAvailable && _cloudBackupEnabled;
+    if (!runLocal && !runCloud) return;
+    if (_automatedBackupRunActive) return;
+    _automatedBackupRunActive = true;
+    try {
+      await _runAutomatedBackupBody(runLocal: runLocal, runCloud: runCloud);
+    } finally {
+      _automatedBackupRunActive = false;
+    }
+  }
+
+  Future<void> _runAutomatedBackupBody({
+    required bool runLocal,
+    required bool runCloud,
+  }) async {
     final vaultId = _snapshotVaultId;
 
     // 1. Local backup: keep 2 rolling snapshots daily at scheduled time (non-web only)
-    if (!kIsWeb) {
+    if (runLocal) {
       try {
         LocalVaultSnapshot? snapshot;
         if (widget.onExportVaultToPath != null) {
@@ -3473,34 +3618,53 @@ class _VaultAppShellState extends State<VaultAppShell> {
       }
     }
 
-    if (skipCloud) return;
+    if (!runCloud) return;
 
-    // 2. Cloud / paid backup: single backup file daily at scheduled time
-    if (_cloudBackupFeatureAvailable && _cloudBackupEnabled) {
-      if (_cloudBackupWifiOnly) {
-        final onWifi = await _connectivityService.isWifiConnected();
-        if (!onWifi) {
-          debugPrint('Cloud automated backup skipped: not connected to Wi-Fi.');
-          return;
-        }
-      }
-      try {
-        if (widget.onSilentBackupToCloud != null) {
-          await widget.onSilentBackupToCloud!();
-        } else {
-          await widget.onBackupToCloud();
-        }
-        final cloudBackup = await _readCloudBackupSummary();
-        if (cloudBackup != null) {
-          await _applyCloudBackupSummary(
-            cloudBackup,
-            fallbackLastAt: DateTime.now(),
-          );
-        }
-      } catch (e) {
-        debugPrint('Cloud automated backup error: $e');
+    // 2. Cloud backup: upload the encrypted vault when the daily backup is due.
+    // Use the silent path so a missed schedule can catch up without a sign-in popup.
+    if (_cloudBackupWifiOnly) {
+      final onWifi = await _connectivityService.isWifiConnected();
+      if (!onWifi) {
+        debugPrint('Cloud automated backup skipped: not connected to Wi-Fi.');
+        _notifyCloudBackupWaitingForWifi();
+        return;
       }
     }
+    _cloudBackupWifiSkipNotified = false;
+    final silentBackup = widget.onSilentBackupToCloud;
+    if (silentBackup == null) return;
+    try {
+      final uploaded = await silentBackup();
+      if (!uploaded || !mounted) return;
+      final cloudBackup = await _readCloudBackupSummary();
+      if (cloudBackup != null) {
+        await _applyCloudBackupSummary(
+          cloudBackup,
+          fallbackLastAt: DateTime.now(),
+        );
+      } else {
+        await _persistCloudBackupDisplayState(
+          lastAtEpochMs: DateTime.now().millisecondsSinceEpoch,
+          revision: widget.activeVaultRevision,
+          versionId: widget.activeVaultVersionId,
+          updatedAt: widget.activeVaultUpdatedAt,
+        );
+      }
+    } catch (e) {
+      debugPrint('Cloud automated backup error: $e');
+    }
+  }
+
+  void _notifyCloudBackupWaitingForWifi() {
+    if (_cloudBackupWifiSkipNotified || !mounted) return;
+    _cloudBackupWifiSkipNotified = true;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+          'Automatic cloud backup is waiting for Wi-Fi. Connect to Wi-Fi, or turn off "Back up over Wi-Fi only" in Settings.',
+        ),
+      ),
+    );
   }
 
   Future<void> _handleBackupNow() async {
@@ -3808,8 +3972,10 @@ class _VaultAppShellState extends State<VaultAppShell> {
       await prefs.setBool(_prefsKeyCloudBackupEnabled, enabled);
     } catch (_) {}
     if (enabled) {
-      unawaited(_refreshCloudBackupSummary());
+      _cloudBackupWifiSkipNotified = false;
+      unawaited(BackgroundBackupScheduler.requestNotificationPermission());
     }
+    _syncAutomatedBackupSchedule();
   }
 
   Future<void> _setDebugInternalsEnabled(bool enabled) async {
@@ -3899,6 +4065,7 @@ class _VaultAppShellState extends State<VaultAppShell> {
       await _refreshCloudBackupAccountLabel();
       await _refreshCloudBackupSummary();
       if (!mounted) return;
+      unawaited(_checkAndRunDueAutomatedBackup());
     }
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -3920,19 +4087,36 @@ class _VaultAppShellState extends State<VaultAppShell> {
     }
   }
 
-  Future<void> _refreshCloudBackupSummary() async {
-    if (!_cloudBackupFeatureAvailable || !_cloudBackupEnabled) return;
-    if (_cloudBackupSummaryRefreshInProgress) return;
+  Future<void> _refreshCloudBackupSummary() {
+    if (!_cloudBackupFeatureAvailable || !_cloudBackupEnabled) {
+      return Future<void>.value();
+    }
+    final inFlight = _cloudBackupSummaryRefresh;
+    if (inFlight != null) return inFlight;
+    final future = _loadCloudBackupSummary();
+    _cloudBackupSummaryRefresh = future;
+    return future.whenComplete(() {
+      if (identical(_cloudBackupSummaryRefresh, future)) {
+        _cloudBackupSummaryRefresh = null;
+      }
+    });
+  }
+
+  Future<void> _loadCloudBackupSummary() async {
     if (mounted) {
       setState(() => _cloudBackupSummaryRefreshInProgress = true);
     }
-    final backup = await _readCloudBackupSummary();
-    if (!mounted) return;
-    if (backup != null) {
-      await _applyCloudBackupSummary(backup);
+    try {
+      final backup = await _readCloudBackupSummary();
+      if (!mounted) return;
+      if (backup != null) {
+        await _applyCloudBackupSummary(backup);
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _cloudBackupSummaryRefreshInProgress = false);
+      }
     }
-    if (!mounted) return;
-    setState(() => _cloudBackupSummaryRefreshInProgress = false);
   }
 
   Future<void> _applyCloudBackupSummary(
@@ -3970,6 +4154,7 @@ class _VaultAppShellState extends State<VaultAppShell> {
       await prefs.setInt(_prefsKeyCloudBackupRevision, revision);
       await prefs.setString(_prefsKeyCloudBackupVersionId, versionId.trim());
       await prefs.setString(_prefsKeyCloudBackupUpdatedAt, updatedAt.trim());
+      await prefs.setBool(BackgroundBackupKeys.cloudNeedsSignIn, false);
     } catch (_) {}
   }
 

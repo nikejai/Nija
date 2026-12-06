@@ -5389,6 +5389,146 @@ void main() {
     },
   );
 
+  Future<void> pumpCloudBackupShell(
+    WidgetTester tester, {
+    required Future<bool> Function() onSilentBackupToCloud,
+    Map<String, Object> preferences = const <String, Object>{},
+  }) async {
+    SharedPreferences.setMockInitialValues(preferences);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: VaultAppShell(
+          initialItems: const [],
+          initialNotes: const [],
+          initialCustomTypeDefinitions: const [],
+          recoveryWords: const [
+            'anchor',
+            'apple',
+            'arrow',
+            'atlas',
+            'beacon',
+            'breeze',
+            'canyon',
+            'cedar',
+            'cobalt',
+            'ember',
+            'harbor',
+            'willow',
+          ],
+          languageMode: 'en',
+          onLanguageModeChanged: (_) {},
+          biometricEnabled: false,
+          onBiometricChanged: (_) {},
+          onPersistVaultData: ({
+            required items,
+            required notes,
+            required customTypeDefinitions,
+          }) async {},
+          onRotateMasterPassword: ({
+            required currentPassword,
+            required newPassword,
+          }) async {},
+          onRotateRecoveryPhrase: ({
+            required currentRecoveryPhrase,
+            required newRecoveryPhrase,
+          }) async {},
+          onExportVault: () async {},
+          onImportVault: () async {},
+          onBackupToCloud: () async {},
+          onSilentBackupToCloud: onSilentBackupToCloud,
+          onRestoreFromCloud: () async {},
+          onReadCloudBackupAccount: () async => 'user@example.com',
+          onChangeCloudBackupAccount: () async => false,
+          onLockNow: () {},
+          activeVaultName: 'Test Vault',
+          activeVaultVersionId: 'vault-auto-cloud',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets(
+    'automatic cloud backup catches up on launch when the daily backup is due',
+    (tester) async {
+      VaultAppShell.debugRunAutomatedBackupInTests = true;
+      addTearDown(() => VaultAppShell.debugRunAutomatedBackupInTests = false);
+      var silentCalls = 0;
+
+      await pumpCloudBackupShell(
+        tester,
+        preferences: const <String, Object>{
+          'nija_pref_cloud_backup_enabled_v1': true,
+          'nija_pref_cloud_backup_wifi_only_v1': true,
+        },
+        onSilentBackupToCloud: () async {
+          silentCalls++;
+          return true;
+        },
+      );
+
+      expect(silentCalls, 1);
+    },
+  );
+
+  testWidgets(
+    'automatic cloud backup does not upload again after today\'s backup',
+    (tester) async {
+      VaultAppShell.debugRunAutomatedBackupInTests = true;
+      addTearDown(() => VaultAppShell.debugRunAutomatedBackupInTests = false);
+      var silentCalls = 0;
+
+      await pumpCloudBackupShell(
+        tester,
+        preferences: <String, Object>{
+          'nija_pref_cloud_backup_enabled_v1': true,
+          'nija_pref_cloud_backup_wifi_only_v1': false,
+          'nija_pref_cloud_backup_last_at_v1':
+              DateTime.now().millisecondsSinceEpoch,
+          'nija_pref_cloud_backup_revision_v1': 4,
+          'nija_pref_cloud_backup_version_id_v1': 'backed-up-version',
+        },
+        onSilentBackupToCloud: () async {
+          silentCalls++;
+          return true;
+        },
+      );
+
+      expect(silentCalls, 0);
+    },
+  );
+
+  testWidgets(
+    'automatic cloud backup waits for Wi-Fi instead of uploading on cellular',
+    (tester) async {
+      VaultAppShell.debugRunAutomatedBackupInTests = true;
+      NetworkConnectivityService.testWifiOverride = false;
+      addTearDown(() {
+        VaultAppShell.debugRunAutomatedBackupInTests = false;
+        NetworkConnectivityService.testWifiOverride = null;
+      });
+      var silentCalls = 0;
+
+      await pumpCloudBackupShell(
+        tester,
+        preferences: const <String, Object>{
+          'nija_pref_cloud_backup_enabled_v1': true,
+          'nija_pref_cloud_backup_wifi_only_v1': true,
+        },
+        onSilentBackupToCloud: () async {
+          silentCalls++;
+          return true;
+        },
+      );
+
+      expect(silentCalls, 0);
+      expect(
+        find.textContaining('waiting for Wi-Fi'),
+        findsOneWidget,
+      );
+    },
+  );
+
   testWidgets('pending debounced explorer writes flush before locking vault', (
     tester,
   ) async {

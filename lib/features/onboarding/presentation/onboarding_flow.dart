@@ -56,6 +56,7 @@ import 'known_vault_selection_screen.dart';
 export 'known_vault_selection_screen.dart';
 import 'onboarding_scaffold.dart';
 import 'welcome_screen.dart';
+import '../../../infrastructure/services/background_backup.dart';
 
 enum OnboardingStep {
   walkthrough,
@@ -484,13 +485,17 @@ class _OnboardingFlowState extends State<OnboardingFlow>
             : () => _importVaultFromLocal(continueToUnlock: false),
         onBackupToCloud: _isExploreDemoSession
             ? () async {}
-            : () => _backupCurrentVaultToCloud(showBusyOverlay: false),
+            : () async {
+                await _backupCurrentVaultToCloud(showBusyOverlay: false);
+              },
         onBackupToCloudWithProgress: _isExploreDemoSession
             ? null
-            : (onProgress) => _backupCurrentVaultToCloud(
-                showBusyOverlay: false,
-                onUiProgress: onProgress,
-              ),
+            : (onProgress) async {
+                await _backupCurrentVaultToCloud(
+                  showBusyOverlay: false,
+                  onUiProgress: onProgress,
+                );
+              },
         onSilentBackupToCloud: _isExploreDemoSession
             ? null
             : () => _backupCurrentVaultToCloud(
@@ -4333,7 +4338,7 @@ class _OnboardingFlowState extends State<OnboardingFlow>
     }
   }
 
-  Future<void> _backupCurrentVaultToCloud({
+  Future<bool> _backupCurrentVaultToCloud({
     bool silent = false,
     bool showBusyOverlay = true,
     void Function(String message, double progress)? onUiProgress,
@@ -4342,7 +4347,7 @@ class _OnboardingFlowState extends State<OnboardingFlow>
       if (!silent) {
         _showOperationSnackBar(AppFeatures.paidUnavailableLabel);
       }
-      return;
+      return false;
     }
     var busyActive = false;
     void startCloudBusy(String message) {
@@ -4377,15 +4382,15 @@ class _OnboardingFlowState extends State<OnboardingFlow>
       await _refreshEntitlementsBeforeCloudOperation(
         'backupCurrentVaultToCloud',
       );
-      if (!mounted) return;
+      if (!mounted) return false;
       if (silent) {
         final accountLabel = await _readCloudBackupAccountLabel();
         if (accountLabel == null || accountLabel.trim().isEmpty || !mounted) {
-          return;
+          return false;
         }
       } else {
         final signedIn = await _ensureCloudBackupGoogleAccountSelected();
-        if (!signedIn || !mounted) return;
+        if (!signedIn || !mounted) return false;
       }
 
       startCloudBusy('Preparing cloud backup...');
@@ -4431,6 +4436,8 @@ class _OnboardingFlowState extends State<OnboardingFlow>
               'updatedAt': header.updatedAt,
             },
             forceAccountChooser: false,
+            // Scheduled backups must never open a Google sign-in window.
+            allowInteractive: !silent,
             onProgress: (sent, total) {
               if (!mounted || total <= 0) return;
               final ratio = (sent / total).clamp(0.0, 1.0);
@@ -4466,23 +4473,25 @@ class _OnboardingFlowState extends State<OnboardingFlow>
         updateCloudBusy('Finalizing cloud backup...', 0.98);
       }
       stopCloudBusy();
-      if (!mounted) return;
+      if (!mounted) return false;
       if (!backedUp) {
         if (!silent) {
           _showOperationSnackBar(AppStrings.cloudBackupCancelled);
         }
-        return;
+        return false;
       }
       if (!silent) {
         _showOperationSnackBar(AppStrings.cloudBackupCompleted);
       }
+      return true;
     } catch (error, stackTrace) {
       stopCloudBusy();
       _logOperationError('backupCurrentVaultToCloud', error, stackTrace);
-      if (!mounted || silent) return;
+      if (!mounted || silent) return false;
       _showOperationSnackBar(
         'Failed to prepare cloud backup. ${_errorHint(error)}',
       );
+      return false;
     } finally {
       stopCloudBusy();
     }
@@ -4922,6 +4931,12 @@ class _OnboardingFlowState extends State<OnboardingFlow>
       revision = header.revision;
       versionId = header.vaultVersionId;
       updatedAt = header.updatedAt;
+      unawaited(
+        BackgroundBackupScheduler.rememberActiveVault(
+          filePath: _vaultFilePath,
+          vaultId: header.vaultId,
+        ),
+      );
     } catch (_) {
       revision = 0;
       versionId = '';
@@ -5557,7 +5572,7 @@ class _OnboardingFlowState extends State<OnboardingFlow>
                       labelText: 'New master password',
                       helperText: newPassword.isEmpty || strongEnough
                           ? null
-                          : 'Use 10+ characters with letters and numbers',
+                          : 'Use 6+ characters with letters and numbers',
                     ),
                   ),
                   const SizedBox(height: 10),
@@ -5898,7 +5913,7 @@ class _SetupScreenState extends State<SetupScreen> {
                           widget.passwordController.text,
                         )
                     ? null
-                    : 'Use 10+ characters with letters and numbers',
+                    : 'Use 6+ characters with letters and numbers',
                 suffixIcon: IconButton(
                   icon: Icon(
                     _obscurePassword

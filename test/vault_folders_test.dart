@@ -1961,9 +1961,11 @@ void main() {
       await tester.enterText(find.widgetWithText(TextField, 'Title'), 'My Bank Login');
       await tester.pumpAndSettle();
 
-      // Tap [+] create folder button next to folder dropdown
-      expect(find.byKey(const ValueKey('item-create-folder-button')), findsOneWidget);
-      await tester.tap(find.byKey(const ValueKey('item-create-folder-button')));
+      // Open the same folder hierarchy picker used in the folders section.
+      await tester.tap(find.byKey(const ValueKey('item-folder-selector')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('hierarchy-create-folder-button')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('hierarchy-create-folder-button')));
       await tester.pumpAndSettle();
 
       // Folder create dialog appears
