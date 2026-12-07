@@ -216,6 +216,7 @@ class _OnboardingFlowState extends State<OnboardingFlow>
   bool _storageReady = false;
   late final VaultService _vaultService;
   late String _vaultFilePath;
+  Directory? _localDocsDir;
   String _activeVaultName = 'Personal Vault';
   String? _activeVaultId;
   int _activeVaultSizeBytes = 0;
@@ -3401,6 +3402,7 @@ class _OnboardingFlowState extends State<OnboardingFlow>
     }
     try {
       final docsDir = await getApplicationDocumentsDirectory();
+      _localDocsDir = docsDir;
       final path = '${docsDir.path}/nija_vault.nija';
       _vaultService = DefaultVaultService(
         storageAdapter: const FileVaultStorageAdapter(),
@@ -3418,6 +3420,7 @@ class _OnboardingFlowState extends State<OnboardingFlow>
       unawaited(_consumePendingSecretIntent());
       unawaited(_consumePendingSharedTextIntent());
     } catch (_) {
+      _localDocsDir = Directory.current;
       _vaultService = DefaultVaultService(
         storageAdapter: const FileVaultStorageAdapter(),
         cryptoAdapter: SecureCryptoAdapter(),
@@ -3612,6 +3615,18 @@ class _OnboardingFlowState extends State<OnboardingFlow>
 
   void _prepareVaultDraft() {
     _draftVaultId = _newVaultId();
+    if (widget.vaultFilePath == null && widget.vaultService == null) {
+      if (!kIsWeb && _localDocsDir != null) {
+        final sep = Platform.pathSeparator;
+        _vaultFilePath = _knownVaults.isEmpty
+            ? '${_localDocsDir!.path}${sep}nija_vault.nija'
+            : '${_localDocsDir!.path}$sep$_draftVaultId.nija';
+      } else if (kIsWeb) {
+        _vaultFilePath = _knownVaults.isEmpty
+            ? 'web_vault.nija'
+            : 'web_vault_$_draftVaultId.nija';
+      }
+    }
     _vaultNameController.text = _defaultVaultName;
     _biometricEnabled = false;
     _biometricPromptShown = false;

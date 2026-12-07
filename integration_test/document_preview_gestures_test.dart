@@ -88,13 +88,15 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('All items'));
+      await tester.tap(find.text('All Items').first);
       await tester.pumpAndSettle();
       await tester.tap(find.text('PDF Preview Item'));
       await tester.pumpAndSettle();
 
       final preview = find.byKey(const ValueKey('attachment-preview-panel'));
       expect(preview, findsOneWidget);
+      await tester.ensureVisible(preview);
+      await tester.pumpAndSettle();
       expect(
         tester
             .widget<ListView>(

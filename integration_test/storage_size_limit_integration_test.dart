@@ -235,9 +235,10 @@ void main() {
         'Document must be 25.0 MB or smaller.',
       );
 
-      // Vault quota capacity validation (1 GB)
-      expect(VaultLimits.freeVaultBytes, 1024 * 1024 * 1024);
-      expect(VaultLimits.maxVaultBytes, 1024 * 1024 * 1024);
+      // Vault quota capacity validation (151 MB free, 1 GB expanded)
+      expect(VaultLimits.freeVaultBytes, 151 * 1024 * 1024);
+      expect(VaultLimits.maxVaultBytes, 151 * 1024 * 1024);
+      expect(VaultLimits.paidVaultBytes, 1024 * 1024 * 1024);
 
       String? validateVaultCapacity({
         required int currentVaultSize,
@@ -268,7 +269,7 @@ void main() {
           additionalBytes: oneMbBytes.length,
           maxVaultBytes: VaultLimits.maxVaultBytes,
         ),
-        'Not enough vault space. Limit is 1.00 GB.',
+        'Not enough vault space. Limit is 151 MB.',
       );
     });
 
@@ -284,9 +285,16 @@ void main() {
         expect(AppFeatures.isPaidBuild, isFalse);
       }
 
-      // Both debug and prod share the unified 1 GB local storage capacity
+      // Free vaults use freeVaultBytes (151 MB); expanded storage uses paidVaultBytes (1 GB)
       expect(
         VaultLimits.maxVaultBytesFor(currentVaultSizeBytes: 0),
+        VaultLimits.freeVaultBytes,
+      );
+      expect(
+        VaultLimits.maxVaultBytesFor(
+          currentVaultSizeBytes: 0,
+          expandedStorageEntitled: true,
+        ),
         1024 * 1024 * 1024,
       );
       expect(VaultLimits.formatBytes(1024 * 1024 * 1024), '1.00 GB');

@@ -85,18 +85,27 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('vault-leading-item-1')));
+    await tester.tap(find.text('All Items').first);
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('selection-delete')));
-    await tester.pumpAndSettle();
-    expect(find.text('Email'), findsNothing);
 
-    await tester.tap(find.text('Notes'));
+    await tester.longPress(find.text('Email'));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('note-leading-note-1')));
+    await tester.tap(find.byKey(const ValueKey('selection-action-delete')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('selection-pin')));
+    if (find.text('Move to Trash').evaluate().isNotEmpty) {
+      await tester.tap(find.text('Move to Trash'));
+      await tester.pumpAndSettle();
+    }
+    expect(find.text('Email'), findsNothing);
+    ScaffoldMessenger.of(
+      tester.element(find.byType(Scaffold).last),
+    ).clearSnackBars();
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.push_pin), findsWidgets);
+
+    await tester.longPress(find.text('Trip checklist'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('selection-action-favorite')));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.textContaining('added to favorites'), findsOneWidget);
   });
 }

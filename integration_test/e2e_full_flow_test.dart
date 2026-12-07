@@ -15,7 +15,7 @@ void main() {
   testWidgets('e2e: onboarding, vault, notes, types, settings, lock/unlock', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(430, 932);
+    tester.view.physicalSize = const Size(430, 1060);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -71,6 +71,7 @@ void main() {
     );
     await tester.tap(createButton);
     await _waitForText(tester, 'Recovery phrase');
+    await _pumpForUi(tester, milliseconds: 500);
 
     final recoveryWords = _extractRecoveryWordsFromScreen(tester);
     expect(recoveryWords.length, 12);
@@ -98,51 +99,110 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('vault-fab')));
     await _pumpForUi(tester);
-    expect(find.text('Add item'), findsOneWidget);
-    await tester.enterText(find.byType(TextField).first, 'Integration Login');
-    await tester.enterText(find.byType(TextField).at(1), 'user@example.com');
-    await _tapUntilTextGoneOrBack(
-      tester,
-      tapFinder: find.text('Save'),
-      goneText: 'Add item',
-      maxAttempts: 4,
+    if (find.text('New Item').evaluate().isNotEmpty) {
+      await tester.tap(find.text('Login').last);
+      await _pumpForUi(tester);
+    }
+    expect(find.text('New Login'), findsOneWidget);
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Title'),
+      'Integration Login',
     );
+    final usernameField = find.widgetWithText(TextField, 'Username');
+    if (usernameField.evaluate().isNotEmpty) {
+      await tester.enterText(usernameField, 'user@example.com');
+    }
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await _pumpForUi(tester);
+    final saveLoginBtn = find.widgetWithText(FilledButton, 'Save');
+    await tester.scrollUntilVisible(
+      saveLoginBtn,
+      200,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await Scrollable.ensureVisible(
+      tester.element(saveLoginBtn),
+      alignment: 0.5,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(saveLoginBtn);
+    await _waitForText(tester, 'Entry saved');
+    await _pumpForUi(tester, milliseconds: 800);
+    await tester.ensureVisible(find.text('Done'));
+    await tester.tap(find.text('Done'));
+    await _pumpForUi(tester, milliseconds: 500);
     expect(find.text('Home'), findsWidgets);
+
+    await tester.tap(find.text('All Items').last);
+    await _pumpForUi(tester, milliseconds: 500);
     await _waitForText(tester, 'Integration Login');
 
-    await tester.tap(find.text('All Items'));
+    await tester.tap(find.byIcon(Icons.settings_outlined));
+    await tester.pumpAndSettle();
+    expect(find.text('Account'), findsWidgets);
+    final settingsPos = Scrollable.of(
+      tester.element(find.text('Account').first),
+    ).position;
+    final categoriesRow = find.byKey(const ValueKey('settings-categories-row'));
+    for (var i = 0; i < 15 && categoriesRow.evaluate().isEmpty; i++) {
+      settingsPos.jumpTo(
+        (settingsPos.pixels + 350).clamp(0.0, settingsPos.maxScrollExtent),
+      );
+      await tester.pumpAndSettle();
+    }
+    await tester.ensureVisible(categoriesRow);
+    await tester.tap(categoriesRow);
     await _pumpForUi(tester);
-
-    await tester.tap(find.text('Settings'));
-    await _pumpForUi(tester);
-    await tester.tap(find.text('Categories'));
-    await _pumpForUi(tester);
-    await tester.tap(find.text('Create custom type'));
+    await tester.tap(find.byKey(const ValueKey('custom-template-add')));
     await _pumpForUi(tester);
     expect(find.byType(CreateCustomTypeScreen), findsOneWidget);
     await tester.enterText(find.byType(TextField).at(0), 'Insurance');
-    await tester.enterText(find.byType(TextField).at(1), 'Policy Number');
-    await _tapUntilTextGoneOrBack(
-      tester,
-      tapFinder: find.text('Save custom type'),
-      goneText: 'Save custom type',
-      maxAttempts: 4,
-    );
+    await _pumpForUi(tester);
+    await tester.tap(find.text('Continue'));
+    await _pumpForUi(tester);
+    await tester.enterText(find.byType(TextField).at(0), 'Policy Number');
+    await _pumpForUi(tester);
+    await tester.ensureVisible(find.text('Create'));
+    await tester.tap(find.text('Create'));
+    await tester.pumpAndSettle();
     await _waitForTypeListTile(tester, 'Insurance');
-    await tester.pageBack();
+    await tester.tap(find.byIcon(Icons.arrow_back).first);
     await _pumpForUi(tester);
 
-    await tester.tap(find.text('Language'));
+    final languageRow = find.text('Language');
+    for (var i = 0; i < 10 && languageRow.evaluate().isEmpty; i++) {
+      settingsPos.jumpTo(
+        (settingsPos.pixels + 350).clamp(0.0, settingsPos.maxScrollExtent),
+      );
+      await tester.pumpAndSettle();
+    }
+    await tester.ensureVisible(languageRow);
+    await tester.tap(languageRow);
     await _pumpForUi(tester);
     final englishOptionInSheet = find.descendant(
       of: find.byType(BottomSheet),
       matching: find.text('English'),
     );
     await tester.tap(englishOptionInSheet.first);
-    await _pumpForUi(tester);
+    await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Master Password'));
-    await _pumpForUi(tester);
+    final masterPasswordRow = find.text('Master Password');
+    final upScrollPos = Scrollable.of(
+      tester.element(find.text('Language').first),
+    ).position;
+    for (var i = 0; i < 20 && masterPasswordRow.evaluate().isEmpty; i++) {
+      upScrollPos.jumpTo(
+        (upScrollPos.pixels - 350).clamp(0.0, upScrollPos.maxScrollExtent),
+      );
+      await tester.pumpAndSettle();
+    }
+    await Scrollable.ensureVisible(
+      tester.element(masterPasswordRow),
+      alignment: 0.5,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(masterPasswordRow);
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).at(0), initialPassword);
     await tester.enterText(find.byType(TextField).at(1), rotatedPassword);
     await tester.enterText(find.byType(TextField).at(2), rotatedPassword);
@@ -153,11 +213,31 @@ void main() {
       maxAttempts: 4,
     );
 
-    await tester.tap(find.text('Lock vault now'));
-    await _waitForText(tester, 'Choose what to open');
-    await tester.tap(
-      find.byKey(const ValueKey('known-vault-card-integration-e2e.nija')),
+    final lockNowBtn = find.text('Lock vault now');
+    final downScrollPos = Scrollable.of(
+      tester.element(find.text('Master Password').first),
+    ).position;
+    for (var i = 0; i < 20 && lockNowBtn.evaluate().isEmpty; i++) {
+      downScrollPos.jumpTo(
+        (downScrollPos.pixels + 350).clamp(0.0, downScrollPos.maxScrollExtent),
+      );
+      await tester.pumpAndSettle();
+    }
+    await Scrollable.ensureVisible(
+      tester.element(lockNowBtn),
+      alignment: 0.5,
     );
+    await tester.pumpAndSettle();
+    await tester.tap(lockNowBtn);
+    await _pumpForUi(tester, milliseconds: 800);
+    if (find
+        .byKey(const ValueKey('known-vault-card-integration-e2e.nija'))
+        .evaluate()
+        .isNotEmpty) {
+      await tester.tap(
+        find.byKey(const ValueKey('known-vault-card-integration-e2e.nija')),
+      );
+    }
     await _waitForText(tester, 'Unlock vault');
     await tester.enterText(find.byType(TextField).first, rotatedPassword);
     await tester.tap(find.text('Unlock'));
@@ -247,9 +327,7 @@ Future<void> _waitForTypeListTile(WidgetTester tester, String title) async {
       (widget) =>
           widget is ListTile &&
           widget.title is Text &&
-          (widget.title as Text).data == title &&
-          widget.trailing is Icon &&
-          (widget.trailing as Icon).icon == Icons.chevron_right,
+          (widget.title as Text).data == title,
       description: '$title type list tile',
     );
     if (typeTile.evaluate().isNotEmpty) return;

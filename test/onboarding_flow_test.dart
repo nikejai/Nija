@@ -1534,4 +1534,76 @@ void main() {
       expect(decoded['guardian']['profile'], GuardianProfiles.owl.id);
     },
   );
+
+  testWidgets(
+    'creating a new vault from unlock screen with 6-character password succeeds',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final storage = InMemoryVaultStorageAdapter();
+      final crypto = _FastTestCryptoAdapter();
+      final service = DefaultVaultService(
+        storageAdapter: storage,
+        cryptoAdapter: crypto,
+      );
+
+      await service.createVault(
+        filePath: 'existing-vault.nija',
+        vaultId: '11111111-1111-4111-8111-111111111111',
+        vaultName: 'Existing Vault',
+        guardianProfileId: GuardianProfiles.owl.id,
+        password: 'OldPass123',
+        recoveryPhrase:
+            'anchor apple arrow atlas beacon breeze canyon cedar cobalt ember harbor willow',
+      );
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: OnboardingFlow(
+            languageMode: 'en',
+            onLanguageModeChanged: (_) {},
+            vaultService: service,
+            vaultFilePath: 'existing-vault.nija',
+            firstInstallWalkthroughCompletedOverride: true,
+            initialKnownVaults: [
+              VaultReference(
+                id: 'existing-vault.nija',
+                label: 'Existing Vault',
+                addedAtEpochMs: 0,
+              ),
+            ],
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(
+        find.byKey(const ValueKey('entry-recent-vault-existing-vault.nija')),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Unlock vault'), findsOneWidget);
+
+      await tester.tap(find.text('Create vault'));
+      await tester.pumpAndSettle();
+      expect(find.text('Create your vault'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Master password'),
+        'abc123',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Confirm password'),
+        'abc123',
+      );
+      await tester.pumpAndSettle();
+
+      final createBtn = find.byKey(
+        const ValueKey('create-encrypted-vault-button'),
+      );
+      await tester.ensureVisible(createBtn);
+      await tester.tap(createBtn);
+      await tester.pumpAndSettle();
+
+      expect(find.text('Recovery phrase'), findsWidgets);
+    },
+  );
 }

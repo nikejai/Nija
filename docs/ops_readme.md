@@ -143,3 +143,11 @@ flutter pub get
 flutter analyze lib test integration_test
 flutter test
 ```
+
+```
+use this and it works 
+
+ flutter build apk --release \  --obfuscate \   
+  --split-debug-info=build/symbols/android
+
+```

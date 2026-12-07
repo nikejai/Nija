@@ -63,7 +63,7 @@ void main() {
     _assertNoPointerFrameworkErrors(frameworkErrors);
     expect(find.text('alex@example.com'), findsWidgets);
 
-    await tester.pageBack();
+    await tester.binding.handlePopRoute();
     await _pumpAndCollect(tester, frameworkErrors);
     await tester.pumpAndSettle();
 
