@@ -36,8 +36,13 @@ void main() {
 
     await _createVaultAndOpen(tester);
 
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
+    if (find.byTooltip('Lock vault').evaluate().isNotEmpty) {
+      await tester.tap(find.byTooltip('Lock vault'));
+      await tester.pumpAndSettle();
+    } else if (find.text('Lock vault').evaluate().isNotEmpty) {
+      await tester.tap(find.text('Lock vault'));
+      await tester.pumpAndSettle();
+    }
     expect(
       find.byKey(const ValueKey('known-vault-selection-screen')),
       findsOneWidget,
@@ -62,7 +67,7 @@ void main() {
   testWidgets('unlock screen keeps themed layout keys on wide screens', (
     tester,
   ) async {
-    tester.view.physicalSize = const Size(1200, 760);
+    tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
@@ -83,30 +88,48 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const ValueKey('entry-create-vault')));
+    await tester.tap(find.text('Create vault'));
     await tester.pumpAndSettle();
     await tester.enterText(
       find.widgetWithText(TextField, 'Master password'),
       'StrongPass123',
     );
-    await tester.scrollUntilVisible(
-      find.widgetWithText(TextField, 'Confirm password'),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
     await tester.enterText(
       find.widgetWithText(TextField, 'Confirm password'),
       'StrongPass123',
     );
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    await tester.tap(
-      find.byKey(const ValueKey('create-encrypted-vault-button')),
+    await tester.drag(find.byType(ListView).last, const Offset(0, -350));
+    await tester.pumpAndSettle();
+    final createBtn = find.byKey(
+      const ValueKey('create-encrypted-vault-button'),
     );
+    await tester.ensureVisible(createBtn);
+    await tester.tap(createBtn);
     await tester.pumpAndSettle();
     await tester.tap(find.text('I saved my phrase'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Open vault'));
     await tester.pumpAndSettle();
+    if (find.text('Enable biometric unlock?').evaluate().isNotEmpty) {
+      await tester.tap(find.text('Not now'));
+      await tester.pumpAndSettle();
+    }
+    if (find.byTooltip('Lock vault').evaluate().isNotEmpty) {
+      await tester.tap(find.byTooltip('Lock vault'));
+      await tester.pumpAndSettle();
+    } else if (find.text('Lock vault').evaluate().isNotEmpty) {
+      await tester.tap(find.text('Lock vault'));
+      await tester.pumpAndSettle();
+    }
+    final wideKnownCard = find.byKey(
+      const ValueKey('known-vault-card-integration-unlock-wide.nija'),
+    );
+    if (wideKnownCard.evaluate().isNotEmpty) {
+      await tester.tap(wideKnownCard);
+      await tester.pumpAndSettle();
+    }
 
     expect(find.byKey(const ValueKey('unlock-screen')), findsOneWidget);
     expect(find.byKey(const ValueKey('unlock-theme-toggle')), findsOneWidget);
@@ -117,25 +140,32 @@ void main() {
 Future<void> _createVaultAndOpen(WidgetTester tester) async {
   await tester.tap(find.text('Create vault'));
   await tester.pumpAndSettle();
-  await tester.enterText(find.byType(TextField).at(0), 'StrongPass123');
-  await tester.enterText(find.byType(TextField).at(1), 'StrongPass123');
-  await tester.pumpAndSettle();
-  await tester.scrollUntilVisible(
-    find.byKey(const ValueKey('create-encrypted-vault-button')),
-    200,
-    scrollable: find.byType(Scrollable).first,
+  await tester.enterText(
+    find.widgetWithText(TextField, 'Master password'),
+    'StrongPass123',
   );
-  await tester.tap(find.byKey(const ValueKey('create-encrypted-vault-button')));
+  await tester.enterText(
+    find.widgetWithText(TextField, 'Confirm password'),
+    'StrongPass123',
+  );
+  await tester.pumpAndSettle();
+  await tester.testTextInput.receiveAction(TextInputAction.done);
+  await tester.pumpAndSettle();
+  await tester.drag(find.byType(ListView).last, const Offset(0, -350));
+  await tester.pumpAndSettle();
+  final createBtn = find.byKey(
+    const ValueKey('create-encrypted-vault-button'),
+  );
+  await tester.ensureVisible(createBtn);
+  await tester.tap(createBtn);
   await tester.pumpAndSettle();
   await tester.tap(find.text('I saved my phrase'));
   await tester.pumpAndSettle();
   await tester.tap(find.text('Open vault'));
   await tester.pumpAndSettle();
-  await tester.enterText(
-    find.byKey(const ValueKey('unlock-password-field')),
-    'StrongPass123',
-  );
-  await tester.tap(find.byKey(const ValueKey('unlock-submit-button')));
-  await tester.pumpAndSettle();
+  if (find.text('Enable biometric unlock?').evaluate().isNotEmpty) {
+    await tester.tap(find.text('Not now'));
+    await tester.pumpAndSettle();
+  }
   expect(find.text('Home'), findsWidgets);
 }

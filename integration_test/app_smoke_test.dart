@@ -9,12 +9,17 @@ void main() {
     await tester.pumpWidget(const NijaApp());
     await tester.pumpAndSettle();
 
+    if (find.text('Skip').evaluate().isNotEmpty) {
+      await tester.tap(find.text('Skip'));
+      await tester.pumpAndSettle();
+    }
+
     expect(find.text('Create vault'), findsOneWidget);
 
     await tester.tap(find.text('Create vault'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Choose Guardian'), findsOneWidget);
+    expect(find.text('Create your vault'), findsOneWidget);
     expect(find.text('Master password'), findsOneWidget);
     expect(find.text('Confirm password'), findsOneWidget);
   });

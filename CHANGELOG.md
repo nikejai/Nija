@@ -2,6 +2,24 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026-12-07 22:02:35 IST
+
+- Updated and verified the Android integration test suite (`integration_test/`) on `emulator-5554`:
+  - Updated `integration_test/e2e_full_flow_test.dart` for the current UI: centered scrolled buttons before tapping, updated custom template creation flow (`custom-template-add` -> `Continue` -> field entry -> `Create` -> `_waitForTypeListTile` without `chevron_right`), re-acquired the Settings `ScrollPosition` after language changes, and matched `Master Password`.
+  - Verified all 11 Android integration test files pass on `emulator-5554` (`app_smoke_test.dart`, `document_preview_gestures_test.dart`, `e2e_full_flow_test.dart`, `explore_demo_flow_test.dart`, `homepage_dashboard_test.dart`, `multi_select_test.dart`, `onboarding_regressions_test.dart`, `pin_interactions_test.dart`, `security_abuse_test.dart`, `storage_size_limit_integration_test.dart`, `unlock_flow_test.dart`) and `flutter analyze lib test integration_test` reports 0 issues.
+
+## 2026-12-07 19:29:00 IST
+
+- Fixed Android vault creation failure when creating a new vault after an existing vault was opened or selected:
+  - Updated `_prepareVaultDraft()` and `_initializeLocalVaultPath()` in `lib/features/onboarding/presentation/onboarding_flow.dart` to track `_localDocsDir` and assign a fresh writable `.nija` file path inside `_localDocsDir` (or `web_vault_<id>.nija` on web when vaults already exist) instead of reusing a bare UUID handle from a previously selected known vault (which caused `FileVaultStorageAdapter.write` to fail with `PathAccessException` on Android) or overwriting the existing vault's `.nija` file.
+  - Added regression test in `test/onboarding_flow_test.dart` covering creating a new vault from the unlock screen with a 6-character master password.
+
+## 2026-12-07 18:26:00 IST
+
+- Updated `agent.md` to require running the integration test suite before finishing any task and verifying all core app functionality end-to-end:
+  - Added rule 9, updated Definition of Done item 2, and updated the Validation Standard section.
+  - Explicitly covered vault creation & lifecycle, backup/import/export, item/note/document creation & management, folder creation & explorer, security & limits, and navigation & localization.
+
 ## 2026-11-15 11:50:00 IST
 
 - Completed Section 19: Folders & Metadata Hub (Explorer).

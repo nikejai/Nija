@@ -81,17 +81,17 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Notes'));
+    await tester.tap(find.text('All Items').first);
     await tester.pumpAndSettle();
 
-    await tester.longPress(find.text('Trip checklist').first);
+    await tester.tap(find.byIcon(Icons.more_vert).first);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('note-action-pin')));
     await tester.pumpAndSettle();
 
-    expect(find.byIcon(Icons.push_pin), findsWidgets);
+    expect(find.byIcon(Icons.star), findsWidgets);
 
-    await tester.longPress(find.text('Delete me').first);
+    await tester.tap(find.byIcon(Icons.more_vert).at(1));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('note-action-delete')));
     await tester.pumpAndSettle();

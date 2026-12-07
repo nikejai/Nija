@@ -92,7 +92,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('GitHub'), findsOneWidget);
 
-    await tester.tap(find.text('Import data'));
+    await tester.tap(find.text('Import'));
     await tester.pumpAndSettle();
     expect(importCalls, 1);
 
