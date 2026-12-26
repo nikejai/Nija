@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 
 import '../../../app/theme/entry_typography.dart';
@@ -194,7 +196,7 @@ class _UnlockScreenState extends State<UnlockScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 28, 16, 40),
                 child: ConstrainedBox(
                   constraints: BoxConstraints(
-                    minHeight: constraints.maxHeight - 68,
+                    minHeight: max(0.0, constraints.maxHeight - 68),
                   ),
                   child: Center(
                     child: ConstrainedBox(

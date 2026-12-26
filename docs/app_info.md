@@ -93,6 +93,18 @@ password vault, secure notes, encrypted vault, private storage, local-first,
 document vault, recovery phrase, biometric unlock, PIN unlock, encrypted backup,
 Google Drive backup
 
+## Version 0.1.1 (build 6) Release Notes
+
+### Google Play Release Notes
+
+- Automatic Google Drive backups can now run in the background
+- Pick folders from a clearer folder view when adding items
+- Fixed creating a new vault when you already have one
+- Backups and saves are more reliable if the app is interrupted
+- Fixed the unlock screen layout with the keyboard open
+- Fonts are now built in, so the app no longer downloads them
+- Master passwords can now be 6 characters or more; longer is safer
+
 ## Version 0.1.1 Release Notes
 
 Nija 0.1.1 improves Android purchase and cloud restore reliability.

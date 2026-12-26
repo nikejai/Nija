@@ -64,12 +64,13 @@ void main() {
     final createButton = find.byKey(
       const ValueKey('create-encrypted-vault-button'),
     );
+    await _dismissKeyboard(tester);
     await tester.scrollUntilVisible(
       createButton,
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.tap(createButton);
+    await _tapWhenReachable(tester, createButton);
     await _waitForText(tester, 'Recovery phrase');
     await _pumpForUi(tester, milliseconds: 500);
 
@@ -113,19 +114,14 @@ void main() {
       await tester.enterText(usernameField, 'user@example.com');
     }
     await tester.testTextInput.receiveAction(TextInputAction.done);
-    await _pumpForUi(tester);
+    await _dismissKeyboard(tester);
     final saveLoginBtn = find.widgetWithText(FilledButton, 'Save');
     await tester.scrollUntilVisible(
       saveLoginBtn,
       200,
       scrollable: find.byType(Scrollable).last,
     );
-    await Scrollable.ensureVisible(
-      tester.element(saveLoginBtn),
-      alignment: 0.5,
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(saveLoginBtn);
+    await _tapWhenReachable(tester, saveLoginBtn);
     await _waitForText(tester, 'Entry saved');
     await _pumpForUi(tester, milliseconds: 800);
     await tester.ensureVisible(find.text('Done'));
@@ -206,12 +202,14 @@ void main() {
     await tester.enterText(find.byType(TextField).at(0), initialPassword);
     await tester.enterText(find.byType(TextField).at(1), rotatedPassword);
     await tester.enterText(find.byType(TextField).at(2), rotatedPassword);
+    await _dismissKeyboard(tester);
     await _tapUntilTextGoneOrBack(
       tester,
       tapFinder: find.text('Rotate'),
       goneText: 'Rotate master password',
       maxAttempts: 4,
     );
+    await _waitForText(tester, 'Master Password');
 
     final lockNowBtn = find.text('Lock vault now');
     final downScrollPos = Scrollable.of(
@@ -269,6 +267,35 @@ List<String> _extractRecoveryWordsFromScreen(WidgetTester tester) {
   }
   final orderedKeys = indexedWords.keys.toList()..sort();
   return orderedKeys.map((key) => indexedWords[key]!).toList();
+}
+
+/// Closes the soft keyboard and waits until it has stopped resizing the screen,
+/// so buttons do not move between scrolling to them and tapping them.
+Future<void> _dismissKeyboard(WidgetTester tester) async {
+  FocusManager.instance.primaryFocus?.unfocus();
+  var settledFrames = 0;
+  for (var i = 0; i < 60 && settledFrames < 5; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+    settledFrames = tester.view.viewInsets.bottom == 0 ? settledFrames + 1 : 0;
+  }
+  expect(tester.view.viewInsets.bottom, 0, reason: 'Keyboard stayed open');
+}
+
+/// Scrolls to [finder] and taps it once nothing covers it. The soft keyboard can
+/// open late and push the target off screen, so the position is re-checked.
+Future<void> _tapWhenReachable(WidgetTester tester, Finder finder) async {
+  for (var i = 0; i < 20; i++) {
+    if (finder.evaluate().isNotEmpty) {
+      await Scrollable.ensureVisible(tester.element(finder), alignment: 0.5);
+      await tester.pumpAndSettle();
+      if (finder.hitTestable().evaluate().isNotEmpty) {
+        await tester.tap(finder);
+        return;
+      }
+    }
+    await tester.pump(const Duration(milliseconds: 200));
+  }
+  fail('Never became tappable: $finder');
 }
 
 Future<void> _waitForText(WidgetTester tester, String text) async {

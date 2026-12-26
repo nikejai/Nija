@@ -2,6 +2,30 @@
 
 All notable changes to this project are documented in this file.
 
+## 2026-12-26 13:04:24 IST
+
+- Fixed the issues found in the pre-release review and bumped the version to `0.1.1+6`:
+  - Backups, exports and saves no longer fail when an interrupted write leaves a `.tmp` file in the vault folder: `FilePrivateVaultStore` leaves temp files out of the vault listing and removes those older than one hour on the next commit.
+  - Vault sections, the vault snapshot and exported containers are now replaced with a single rename instead of delete-then-rename or overwriting in place.
+  - Bundled the Inter, Roboto Mono, JetBrains Mono and Noto Sans Devanagari files the app uses in `assets/fonts`, and disabled runtime font downloads from Google.
+  - `AppFeatures.appVersion` now matches `pubspec.yaml` (it still showed `0.1.1+2`).
+  - Added `test/interrupted_write_test.dart` and `test/app_config_test.dart`.
+  - Made `integration_test/e2e_full_flow_test.dart` wait for the soft keyboard and for buttons to be reachable before tapping; it failed intermittently before these changes too.
+  - `flutter analyze lib test integration_test` reports 0 issues and all 276 unit/widget tests pass. In the full integration run every file passed except `e2e_full_flow_test.dart`, which then passed 12 of 12 runs once fixed.
+
+## 2026-12-25 23:58:48 IST
+
+- Fixed the unlock screen layout error when the keyboard leaves little vertical space: `unlock_screen.dart` now clamps the content `minHeight` to zero instead of letting it go negative.
+  - All 11 integration test files pass on `emulator-5554`, including `onboarding_regressions_test.dart`; all 270 unit/widget tests pass and `flutter analyze lib test integration_test` reports 0 issues.
+
+## 2026-12-25 23:03:17 IST
+
+- Added a Robo script for the Google Play pre-launch report (`android/robo/prelaunch_robo_script.json`):
+  - Skips the walkthrough, creates and opens a throwaway vault, declines the biometric prompt, and reselects/unlocks the vault if the crawl locks it.
+  - Documented upload steps and selector limits in `docs/ops_readme.md` and `README.md`.
+  - Replayed the main and re-unlock steps against the release APK on an API 34 emulator at the default size and at 720x1280; not yet run in Google's own Robo crawler.
+  - `flutter test integration_test`: 19 passed, 1 failed. `onboarding_regressions_test.dart` (wrong-password case) hits an existing negative `minHeight` in `unlock_screen.dart` when the keyboard shrinks the screen; no app code changed here.
+
 ## 2026-12-07 22:02:35 IST
 
 - Updated and verified the Android integration test suite (`integration_test/`) on `emulator-5554`:

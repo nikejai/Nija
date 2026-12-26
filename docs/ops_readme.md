@@ -107,7 +107,7 @@ storeFile=/Users/<you>/nija-release.jks
 Keep `android/key.properties` and the `.jks` keystore backed up offline outside git.
 
 ### Release App Bundle (`.aab`) for Play Store
-Always bump `version:` in `pubspec.yaml` (`+<versionCode>`) and pass the **Web** OAuth Client ID (never an Android Client ID) as `NIJA_GOOGLE_NATIVE_SERVER_CLIENT_ID`:
+Always bump `version:` in `pubspec.yaml` (`+<versionCode>`) and `AppFeatures.appVersion` in `lib/core/config/app_features.dart` together (`test/app_config_test.dart` checks they match), and pass the **Web** OAuth Client ID (never an Android Client ID) as `NIJA_GOOGLE_NATIVE_SERVER_CLIENT_ID`:
 
 ```bash
 flutter build appbundle --release --obfuscate --split-debug-info=build/symbols \
@@ -137,6 +137,14 @@ flutter build appbundle --release --obfuscate --split-debug-info=build/symbols \
 ---
 
 ## 5. Pre-Release Validation
+
+### Play pre-launch report Robo script
+
+`android/robo/prelaunch_robo_script.json` gets Google's crawler past onboarding: it creates a throwaway vault, declines biometrics, and unlocks the vault again if the crawl locks it.
+
+- **Upload:** Play Console → Test and release → Testing → Pre-launch report → Settings → upload the Robo script → Save. It applies to the next uploaded build.
+- **Selectors:** English labels only. The two password fields have no label, so they are matched by position (`groupViewChildPosition` 6 and 8). Update the script when onboarding text or the create-vault form layout changes.
+- **Screenshots:** `FLAG_SECURE` in `MainActivity` is expected to leave report screenshots and video blank, and it rules out OCR (`visionText`) selectors.
 
 ```bash
 flutter pub get

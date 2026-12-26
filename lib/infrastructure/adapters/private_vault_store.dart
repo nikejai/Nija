@@ -198,6 +198,18 @@ class FilePrivateVaultStore implements PrivateVaultStore {
 
   final Directory baseDirectory;
 
+  /// Temp files older than this were left by an interrupted write. Younger ones
+  /// may belong to a write that is still running.
+  static const Duration _staleTempAge = Duration(hours: 1);
+
+  static bool _isTempFile(String fileName) => fileName.endsWith('.tmp');
+
+  static Future<bool> _isStaleTempFile(File file) async {
+    final stat = await file.stat();
+    if (stat.type == FileSystemEntityType.notFound) return false;
+    return DateTime.now().difference(stat.modified) > _staleTempAge;
+  }
+
   Directory _dir(String vaultStoreId) {
     _validateStoreSegment(vaultStoreId, label: 'vaultStoreId');
     return Directory(
@@ -325,9 +337,8 @@ class FilePrivateVaultStore implements PrivateVaultStore {
       await sink.addStream(stream);
       await sink.flush();
       await sink.close();
-      if (await target.exists()) {
-        await target.delete();
-      }
+      // Renaming over the target replaces it in one step, so an interruption
+      // leaves either the old section or the new one, never neither.
       await temp.rename(target.path);
     } catch (_) {
       try {
@@ -372,8 +383,13 @@ class FilePrivateVaultStore implements PrivateVaultStore {
     await for (final entity in dir.list(followLinks: false)) {
       if (entity is! File) continue;
       final name = entity.uri.pathSegments.last;
-      if (name.endsWith('.tmp') || retained.contains(name)) continue;
-      await entity.delete();
+      if (retained.contains(name)) continue;
+      if (_isTempFile(name) && !await _isStaleTempFile(entity)) continue;
+      try {
+        await entity.delete();
+      } on PathNotFoundException {
+        // Another writer already finished with this file.
+      }
     }
   }
 
@@ -438,7 +454,10 @@ class FilePrivateVaultStore implements PrivateVaultStore {
     if (await dir.exists()) {
       await for (final entity in dir.list(followLinks: false)) {
         if (entity is! File) continue;
-        files[entity.uri.pathSegments.last] = await entity.length();
+        final name = entity.uri.pathSegments.last;
+        // Unfinished writes are not vault sections.
+        if (_isTempFile(name)) continue;
+        files[name] = await entity.length();
       }
     }
     return <String, dynamic>{'type': 'file', 'root': dir.path, 'files': files};
@@ -448,9 +467,8 @@ class FilePrivateVaultStore implements PrivateVaultStore {
     await file.parent.create(recursive: true);
     final temp = File('${file.path}.tmp');
     await temp.writeAsBytes(bytes, flush: true);
-    if (await file.exists()) {
-      await file.delete();
-    }
+    // Renaming over the target replaces it in one step, so an interruption
+    // leaves either the old file or the new one, never neither.
     await temp.rename(file.path);
   }
 }

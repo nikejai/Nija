@@ -77,9 +77,6 @@ class StreamingVaultContainer {
       );
       await sink.flush();
       await sink.close();
-      if (await targetFile.exists()) {
-        await targetFile.delete();
-      }
       await tempFile.rename(targetFile.path);
     } catch (_) {
       try {

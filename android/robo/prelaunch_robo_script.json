@@ -1,0 +1,296 @@
+[
+  {
+    "id": 1000,
+    "description": "First launch: skip walkthrough, create a throwaway vault and open it",
+    "crawlStage": "crawl",
+    "contextDescriptor": {
+      "condition": "app_under_test_shown"
+    },
+    "actions": [
+      {
+        "eventType": "DISABLE_KEYBOARD",
+        "description": "Keep the form from scrolling: its fields are matched by position"
+      },
+      {
+        "eventType": "WAIT_FOR_ELEMENT",
+        "delayTime": 30000,
+        "elementDescriptors": [
+          {
+            "className": "android.widget.Button",
+            "contentDescription": "Skip"
+          }
+        ]
+      },
+      {
+        "eventType": "VIEW_CLICKED",
+        "description": "Skip walkthrough",
+        "elementDescriptors": [
+          {
+            "className": "android.widget.Button",
+            "contentDescription": "Skip"
+          }
+        ]
+      },
+      {
+        "eventType": "WAIT_FOR_ELEMENT",
+        "delayTime": 15000,
+        "elementDescriptors": [
+          {
+            "contentDescriptionRegex": "(?s)^Create vault\\n.*"
+          }
+        ]
+      },
+      {
+        "eventType": "VIEW_CLICKED",
+        "description": "Open the create-vault form",
+        "elementDescriptors": [
+          {
+            "contentDescriptionRegex": "(?s)^Create vault\\n.*"
+          }
+        ]
+      },
+      {
+        "eventType": "WAIT_FOR_ELEMENT",
+        "delayTime": 15000,
+        "elementDescriptors": [
+          {
+            "className": "android.widget.EditText",
+            "groupViewChildPosition": 6
+          }
+        ]
+      },
+      {
+        "eventType": "VIEW_CLICKED",
+        "description": "Focus: Enter master password",
+        "elementDescriptors": [
+          {
+            "className": "android.widget.EditText",
+            "groupViewChildPosition": 6
+          }
+        ]
+      },
+      {
+        "eventType": "VIEW_TEXT_CHANGED",
+        "description": "Enter master password",
+        "replacementText": "RoboTest123",
+        "elementDescriptors": [
+          {
+            "className": "android.widget.EditText",
+            "groupViewChildPosition": 6
+          }
+        ]
+      },
+      {
+        "eventType": "VIEW_CLICKED",
+        "description": "Focus: Confirm master password",
+        "elementDescriptors": [
+          {
+            "className": "android.widget.EditText",
+            "groupViewChildPosition": 8
+          }
+        ]
+      },
+      {
+        "eventType": "VIEW_TEXT_CHANGED",
+        "description": "Confirm master password",
+        "replacementText": "RoboTest123",
+        "elementDescriptors": [
+          {
+            "className": "android.widget.EditText",
+            "groupViewChildPosition": 8
+          }
+        ]
+      },
+      {
+        "eventType": "ONE_POINT_GESTURE",
+        "description": "Scroll down so the button is visible on short screens",
+        "coordinates": "(50%,70%)->(50%,25%)"
+      },
+      {
+        "eventType": "VIEW_CLICKED",
+        "description": "Create the vault",
+        "elementDescriptors": [
+          {
+            "className": "android.widget.Button",
+            "contentDescription": "Create encrypted vault"
+          }
+        ]
+      },
+      {
+        "eventType": "WAIT_FOR_ELEMENT",
+        "delayTime": 60000,
+        "elementDescriptors": [
+          {
+            "contentDescription": "Recovery phrase"
+          }
+        ]
+      },
+      {
+        "eventType": "ONE_POINT_GESTURE",
+        "description": "Scroll down so the button is visible on short screens",
+        "coordinates": "(50%,70%)->(50%,25%)"
+      },
+      {
+        "eventType": "VIEW_CLICKED",
+        "description": "Acknowledge recovery phrase",
+        "elementDescriptors": [
+          {
+            "className": "android.widget.Button",
+            "contentDescription": "I saved my phrase"
+          }
+        ]
+      },
+      {
+        "eventType": "WAIT_FOR_ELEMENT",
+        "delayTime": 15000,
+        "elementDescriptors": [
+          {
+            "className": "android.widget.Button",
+            "contentDescription": "Open vault"
+          }
+        ]
+      },
+      {
+        "eventType": "VIEW_CLICKED",
+        "description": "Enter the vault",
+        "elementDescriptors": [
+          {
+            "className": "android.widget.Button",
+            "contentDescription": "Open vault"
+          }
+        ]
+      },
+      {
+        "eventType": "WAIT_FOR_ELEMENT",
+        "delayTime": 60000,
+        "elementDescriptors": [
+          {
+            "className": "android.widget.Button",
+            "contentDescription": "Lock vault"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 1001,
+    "description": "Decline the biometric enrolment prompt",
+    "crawlStage": "crawl",
+    "priority": 3,
+    "maxNumberOfRuns": 5,
+    "contextDescriptor": {
+      "condition": "element_present",
+      "elementDescriptors": [
+        {
+          "className": "android.widget.Button",
+          "contentDescription": "Not now"
+        }
+      ]
+    },
+    "actions": [
+      {
+        "eventType": "VIEW_CLICKED",
+        "description": "Decline biometrics",
+        "elementDescriptors": [
+          {
+            "className": "android.widget.Button",
+            "contentDescription": "Not now"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 1002,
+    "description": "Unlock again whenever the crawl locks the vault",
+    "crawlStage": "crawl",
+    "priority": 2,
+    "maxNumberOfRuns": 10,
+    "contextDescriptor": {
+      "condition": "element_present",
+      "elementDescriptors": [
+        {
+          "className": "android.widget.Button",
+          "contentDescription": "Unlock"
+        }
+      ]
+    },
+    "actions": [
+      {
+        "eventType": "VIEW_CLICKED",
+        "description": "Focus: Enter master password",
+        "elementDescriptors": [
+          {
+            "className": "android.widget.EditText"
+          }
+        ]
+      },
+      {
+        "eventType": "VIEW_TEXT_CHANGED",
+        "description": "Enter master password",
+        "replacementText": "RoboTest123",
+        "elementDescriptors": [
+          {
+            "className": "android.widget.EditText"
+          }
+        ]
+      },
+      {
+        "eventType": "VIEW_CLICKED",
+        "description": "Unlock the vault",
+        "elementDescriptors": [
+          {
+            "className": "android.widget.Button",
+            "contentDescription": "Unlock"
+          }
+        ]
+      },
+      {
+        "eventType": "WAIT_FOR_ELEMENT",
+        "delayTime": 60000,
+        "elementDescriptors": [
+          {
+            "className": "android.widget.Button",
+            "contentDescription": "Lock vault"
+          }
+        ]
+      }
+    ]
+  },
+  {
+    "id": 1003,
+    "description": "Reselect the created vault after a lock or app restart",
+    "crawlStage": "crawl",
+    "priority": 1,
+    "maxNumberOfRuns": 10,
+    "contextDescriptor": {
+      "condition": "element_present",
+      "elementDescriptors": [
+        {
+          "contentDescriptionRegex": "(?s)^Nija Vault\\n.*App private storage.*"
+        }
+      ]
+    },
+    "actions": [
+      {
+        "eventType": "VIEW_CLICKED",
+        "description": "Open the known vault",
+        "elementDescriptors": [
+          {
+            "contentDescriptionRegex": "(?s)^Nija Vault\\n.*App private storage.*"
+          }
+        ]
+      },
+      {
+        "eventType": "WAIT_FOR_ELEMENT",
+        "delayTime": 15000,
+        "elementDescriptors": [
+          {
+            "className": "android.widget.Button",
+            "contentDescription": "Unlock"
+          }
+        ]
+      }
+    ]
+  }
+]

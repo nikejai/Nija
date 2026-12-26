@@ -196,11 +196,13 @@ See: `docs/encryption_and_recovery.md`
 
 - Vault file contract: `lib/domain/models/vault_file.dart`
 - Storage adapters:
-  - `FileVaultStorageAdapter` for local file persistence
+  - `FileVaultStorageAdapter` for local file persistence; vault files are replaced by renaming a finished temp file over the old one, and temp files left by an interrupted write are ignored and later removed
   - `InMemoryVaultStorageAdapter` for tests
   - `VaultReferenceCache` for persisted known-vault location list
 
 ## Development and validation
+
+Fonts are bundled in `assets/fonts` (licences in `assets/fonts/licenses`) and `lib/main.dart` turns off runtime font downloads. When a new font family or weight is used, add its file there; `test/app_config_test.dart` fails if one is missing.
 
 Common commands:
 
@@ -278,6 +280,8 @@ Paid build run example:
 ```bash
 flutter run --dart-define=NIJA_PAID_BUILD=true
 ```
+
+Play pre-launch report: upload `android/robo/prelaunch_robo_script.json` in Play Console so the crawler gets past vault creation (see `docs/ops_readme.md`, section 5).
 
 ## Cloud backup platform setup
 
